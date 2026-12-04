@@ -3,6 +3,15 @@ import type { DiaryArticle, DiarySummary } from '../features/diary/diary-types';
 
 export const diarySummaries: DiarySummary[] = [
   {
+    "wordCount": 1147,
+    "readingMinutes": 4,
+    "id": "2026-11-29",
+    "title": "11/23–11/29：海克斯助手连发两版、视算调整和碧蓝幻想脚本",
+    "description": "记录海克斯大乱斗助手 v0.1.6 与 v0.1.7 的修复和发布、坤元视算视频工作室与分镜改动，以及周日新写的碧蓝幻想本地视觉脚本。",
+    "publishedAt": "2026-11-29",
+    "draft": false
+  },
+  {
     "wordCount": 1079,
     "readingMinutes": 4,
     "id": "2026-11-20",
@@ -303,6 +312,7 @@ export const diarySummaries: DiarySummary[] = [
 ];
 
 const loaders = new Map<string, () => Promise<DiaryArticle>>([
+  ["2026-11-29", () => import("./articles/2026-11-29").then(module => module.default)],
   ["2026-11-20", () => import("./articles/2026-11-20").then(module => module.default)],
   ["2026-11-13", () => import("./articles/2026-11-13").then(module => module.default)],
   ["2026-11-06", () => import("./articles/2026-11-06").then(module => module.default)],
