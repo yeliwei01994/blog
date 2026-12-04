@@ -1,6 +1,6 @@
 export const SITE = {
-  title: 'FORM / FUTURE',
-  description: '叶厉为的个人日记，记录技术学习、项目实践与阶段性思考。',
+  title: 'YE / blog',
+  description: '叶厉为的技术日记：学了什么、做了什么、在哪儿踩了坑，都照实记在这里。',
   author: '叶厉为',
   locale: 'zh-CN',
   nav: [

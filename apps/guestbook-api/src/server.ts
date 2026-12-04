@@ -11,6 +11,16 @@ function sendJson(response: ServerResponse, status: number, body: unknown) {
 
 export function createServer(db: MessageQueryClient): Server {
   return createHttpServer(async (request: IncomingMessage, response: ServerResponse) => {
+    if (request.method === 'OPTIONS' && request.url === '/api/messages') {
+      response.writeHead(204, {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type',
+      });
+      response.end();
+      return;
+    }
+
     if (request.method === 'GET' && request.url === '/api/messages') {
       try {
         sendJson(response, 200, await listMessages(db));

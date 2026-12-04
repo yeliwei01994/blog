@@ -4,7 +4,7 @@ export interface DiaryHeading {
   text: string;
 }
 
-export interface DiaryArticle {
+export interface DiarySummary {
   id: string;
   title: string;
   description: string;
@@ -12,6 +12,11 @@ export interface DiaryArticle {
   updatedAt?: string;
   cover?: string;
   draft: boolean;
+  wordCount: number;
+  readingMinutes: number;
+}
+
+export interface DiaryArticle extends DiarySummary {
   html: string;
   headings: DiaryHeading[];
 }

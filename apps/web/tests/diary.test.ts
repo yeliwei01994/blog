@@ -33,8 +33,8 @@ describe('diary helpers', () => {
 
   it('sorts generated article data with ISO publication dates', () => {
     const articles: DiaryArticle[] = [
-      { id: 'old', title: 'Old', description: '', publishedAt: '2025-01-01', draft: false, html: '', headings: [] },
-      { id: 'new', title: 'New', description: '', publishedAt: '2026-01-01', draft: false, html: '', headings: [] },
+      { id: 'old', title: 'Old', description: '', publishedAt: '2025-01-01', draft: false, wordCount: 0, readingMinutes: 1, html: '', headings: [] },
+      { id: 'new', title: 'New', description: '', publishedAt: '2026-01-01', draft: false, wordCount: 0, readingMinutes: 1, html: '', headings: [] },
     ];
 
     expect(sortAndFilterEntries(articles).map((article) => article.id)).toEqual(['new', 'old']);

@@ -29,6 +29,21 @@ describe('API server', () => {
     server.close();
   });
 
+  it('allows cross-origin preflight for /api/messages', async () => {
+    const server = createServer({ query: async () => ({ rows: [] }) });
+    const address = await new Promise<string>((resolve) => {
+      server.listen(0, '127.0.0.1', () => resolve(`http://127.0.0.1:${(server.address() as { port: number }).port}`));
+    });
+
+    const response = await fetch(`${address}/api/messages`, { method: 'OPTIONS' });
+    expect(response.status).toBe(204);
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe('*');
+    expect(response.headers.get('Access-Control-Allow-Methods')).toBe('GET, POST, OPTIONS');
+    expect(response.headers.get('Access-Control-Allow-Headers')).toBe('Content-Type');
+    expect(await response.text()).toBe('');
+    server.close();
+  });
+
   it('creates a message from POST /api/messages', async () => {
     const server = createServer({ query: async (_sql, values) => ({ rows: [{ id: 2, name: values?.[0] ?? '', message: values?.[1] ?? '', created_at: new Date('2026-07-14T09:00:00.000Z') }] }) });
     const address = await new Promise<string>((resolve) => {

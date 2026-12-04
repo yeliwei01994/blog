@@ -42,7 +42,7 @@ draft: false
 
 ## Section
 
-Published body.`);
+**Published** [body](https://example.org) 中文 2026.`);
     writeDiary(sourceDirectory, '2026-08-15-draft.md', `---
 title: Draft
 description: A hidden entry
@@ -58,11 +58,17 @@ draft: true
       expect.objectContaining({
         id: '2026-08-14',
         title: 'Published',
+        wordCount: 6,
+        readingMinutes: 1,
         html: expect.stringContaining('<h2 id="section">Section</h2>'),
         headings: [{ depth: 2, slug: 'section', text: 'Section' }],
       }),
     ]);
-    expect(fs.readFileSync(outputFile, 'utf8')).toContain('"id": "2026-08-14"');
+    const index = fs.readFileSync(outputFile, 'utf8');
+    expect(index).not.toContain('<h2');
+    expect(index).toContain('import("./articles/2026-08-14")');
+    expect(fs.readFileSync(path.join(sourceDirectory, 'articles', '2026-08-14.ts'), 'utf8')).toContain('<h2');
+    expect(index).toContain('"id": "2026-08-14"');
   });
 
   it('extracts and anchors headings through level five for the article table of contents', async () => {
@@ -109,7 +115,16 @@ draft: false
 ![Architecture diagram](./image.png "Architecture overview")`);
     fs.writeFileSync(path.join(sourceDirectory, 'image.png'), 'fake-png', 'utf8');
 
+    writeDiary(sourceDirectory, 'other.md', '---\ntitle: Other\ndescription: Other\npublishedAt: 2026-08-17\ncover: cover.png\n---\n');
+    fs.writeFileSync(path.join(sourceDirectory, 'cover.png'), 'cover');
     const [article] = await generateDiaryContent({ sourceDirectory, outputFile, assetOutputDirectory });
+    expect(fs.existsSync(path.join(assetOutputDirectory, 'other', 'image.png'))).toBe(false);
+    expect(fs.existsSync(path.join(assetOutputDirectory, 'other', 'cover.png'))).toBe(true);
+    expect(fs.existsSync(path.join(assetOutputDirectory, article.id, 'cover.png'))).toBe(false);
+    fs.unlinkSync(path.join(sourceDirectory, 'other.md'));
+    await generateDiaryContent({ sourceDirectory, outputFile, assetOutputDirectory });
+    expect(fs.existsSync(path.join(assetOutputDirectory, 'other'))).toBe(false);
+    expect(fs.existsSync(path.join(sourceDirectory, 'articles', 'other.ts'))).toBe(false);
 
     expect(article.html).toContain('<img src="./image.png" alt="Architecture diagram" title="Architecture overview">');
     expect(article.html).toContain('<figcaption>Architecture overview</figcaption>');

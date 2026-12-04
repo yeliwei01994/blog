@@ -4,15 +4,15 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 
 vi.mock('../src/generated/diary', () => ({
-  diaryArticles: Array.from({ length: 10 }, (_, index) => ({
+  diarySummaries: Array.from({ length: 10 }, (_, index) => ({
     id: `entry-${index}`,
     title: `日记 ${index + 1}`,
     description: '日记摘要',
     publishedAt: `2026-08-${String(20 - index).padStart(2, '0')}`,
     draft: false,
     cover: undefined,
-    html: '',
-    headings: [],
+    wordCount: 10,
+    readingMinutes: 1,
   })),
 }));
 
