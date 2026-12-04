@@ -3,7 +3,16 @@ import type { DiaryArticle, DiarySummary } from '../features/diary/diary-types';
 
 export const diarySummaries: DiarySummary[] = [
   {
-    "wordCount": 1147,
+    "wordCount": 1744,
+    "readingMinutes": 6,
+    "id": "2026-12-04",
+    "title": "11/30–12/4：视算多画布与音轨剪辑、代码审阅、博客改版和 AI 协作流",
+    "description": "记录坤元视算多画布、音频剪辑与画布归档整理、坤元官网小修、碧蓝幻想脚本与海克斯助手审阅修复、个人博客改版，以及整理成型的 AI 团队协作工作流。",
+    "publishedAt": "2026-12-04",
+    "draft": false
+  },
+  {
+    "wordCount": 1145,
     "readingMinutes": 4,
     "id": "2026-11-29",
     "title": "11/23–11/29：海克斯助手连发两版、视算调整和碧蓝幻想脚本",
@@ -312,6 +321,7 @@ export const diarySummaries: DiarySummary[] = [
 ];
 
 const loaders = new Map<string, () => Promise<DiaryArticle>>([
+  ["2026-12-04", () => import("./articles/2026-12-04").then(module => module.default)],
   ["2026-11-29", () => import("./articles/2026-11-29").then(module => module.default)],
   ["2026-11-20", () => import("./articles/2026-11-20").then(module => module.default)],
   ["2026-11-13", () => import("./articles/2026-11-13").then(module => module.default)],
