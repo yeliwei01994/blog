@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import { diarySummaries } from '../src/generated/diary';
 import { App } from '../src/app/App';
 
 function renderAt(pathname: string): void {
@@ -15,8 +16,8 @@ describe('static React routes', () => {
   it('renders the homepage in one main landmark', () => {
     renderAt('/');
 
-    expect(screen.getByRole('heading', { level: 1, name: '学过的、做过的，都记在这里' })).toBeInTheDocument();
-    expect(screen.getByText('最新一篇')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'YE / ARCHIVE' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'LATEST ENTRY ↗' })).toHaveAttribute('href', '/diary/' + diarySummaries[0].id + '/');
     expect(document.querySelectorAll('main')).toHaveLength(1);
     expect(document.title).toBe('YE / blog');
   });

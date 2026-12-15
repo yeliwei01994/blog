@@ -4,6 +4,7 @@ import { App } from './app/App';
 import { restoreGitHubPagesPath } from './app/restore-path';
 import './styles/global.css';
 import './styles/editorial.css';
+import './styles/codex-pages.css';
 
 restoreGitHubPagesPath();
 

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { DiaryIndexPage } from '../src/app/pages/DiaryIndexPage';
 import { diarySummaries } from '../src/generated/diary';
+import { classifyDiariesByTome, TOME_DEFINITIONS } from '../src/features/library/library-engine';
 
 function renderIndex() {
   render(
@@ -45,6 +46,30 @@ describe('diary archive search', () => {
 
     await user.click(screen.getByRole('button', { name: '清空搜索' }));
     expect(screen.getByRole('searchbox', { name: '搜索日记' })).toHaveValue('');
+    expect(listedTitles()).toHaveLength(diarySummaries.length);
+  });
+
+  it('combines all five volume filters with search and clears them independently', async () => {
+    const user = userEvent.setup();
+    renderIndex();
+    const volumes = classifyDiariesByTome(diarySummaries);
+    const filters = within(screen.getByRole('group', { name: '按卷筛选' }));
+    expect(filters.getAllByRole('button')).toHaveLength(6);
+    for (const { id, title } of TOME_DEFINITIONS) {
+      const button = filters.getByRole('button', { name: title });
+      await user.click(button);
+      expect(button).toHaveAttribute('aria-pressed', 'true');
+      expect(listedTitles()).toEqual(volumes[id].map((entry) => entry.title));
+    }
+
+    const search = screen.getByRole('searchbox');
+    await user.type(search, '2026-08-14');
+    expect(listedTitles()).toEqual([]);
+    await user.click(filters.getByRole('button', { name: 'Rust & React' }));
+    expect(listedTitles()).toEqual(['8/14项目结构、Docker 与 Rust 的理解']);
+    await user.click(screen.getByRole('button', { name: '清空搜索' }));
+    expect(listedTitles()).toEqual(volumes.Tome_RustGo.map((entry) => entry.title));
+    await user.click(filters.getByRole('button', { name: 'ALL' }));
     expect(listedTitles()).toHaveLength(diarySummaries.length);
   });
 

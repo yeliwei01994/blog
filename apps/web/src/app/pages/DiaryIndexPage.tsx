@@ -4,6 +4,9 @@ import { BaseLayout } from '../components/BaseLayout';
 import { diarySummaries } from '../../generated/diary';
 import type { DiarySummary } from '../../features/diary/diary-types';
 import { formatDotDate } from '../../features/diary/components/DiaryCard';
+import { classifyDiariesByTome, TOME_DEFINITIONS, type Tome } from '../../features/library/library-engine';
+
+const volumes = classifyDiariesByTome(diarySummaries);
 
 function getEntryYear(dateStr: string): string {
   const match = /^(\d{4})/.exec(dateStr);
@@ -24,6 +27,7 @@ function formatMonthDay(dateStr: string): string {
 
 export function DiaryIndexPage() {
   const [query, setQuery] = useState('');
+  const [volume, setVolume] = useState<Tome['id'] | null>(null);
   const trimmedQuery = query.trim();
 
   const totalWordCount = useMemo(
@@ -32,13 +36,14 @@ export function DiaryIndexPage() {
   );
 
   const filteredEntries = useMemo(() => {
-    if (!trimmedQuery) return diarySummaries;
+    const entries = volume ? volumes[volume] : diarySummaries;
+    if (!trimmedQuery) return entries;
     const tokens = trimmedQuery.toLowerCase().split(/\s+/).filter(Boolean);
-    return diarySummaries.filter((entry) => {
+    return entries.filter((entry) => {
       const searchable = `${entry.title} ${entry.description} ${entry.publishedAt} ${formatDotDate(entry.publishedAt)}`.toLowerCase();
       return tokens.every((token) => searchable.includes(token));
     });
-  }, [trimmedQuery]);
+  }, [trimmedQuery, volume]);
 
   const yearGroups = useMemo(() => {
     const groups: { year: string; entries: DiarySummary[] }[] = [];
@@ -61,7 +66,7 @@ export function DiaryIndexPage() {
     >
       <header className="page-hero shell">
         <div>
-          <p className="eyebrow">新的在前</p>
+          <p className="eyebrow">ARCHIVE</p>
           <h1>日记归档</h1>
           <p className="page-hero__desc">
             一共 {diarySummaries.length} 篇，约 {totalWordCount.toLocaleString('zh-CN')} 字。想找哪篇，可以搜标题、摘要或日期。
@@ -106,13 +111,21 @@ export function DiaryIndexPage() {
             )}
           </div>
           <p className="archive-status" aria-live="polite">
-            {trimmedQuery
+            {trimmedQuery || volume
               ? `找到 ${filteredEntries.length} 篇`
               : `共 ${diarySummaries.length} 篇，按年份排列`}
           </p>
         </div>
       </header>
 
+      <div className="shell tome-filter" role="group" aria-label="按卷筛选">
+        <button type="button" aria-pressed={!volume} onClick={() => setVolume(null)}>ALL</button>
+        {TOME_DEFINITIONS.map(({ id, title }) => (
+          <button key={id} type="button" aria-pressed={volume === id} onClick={() => setVolume(id)}>
+            {title}
+          </button>
+        ))}
+      </div>
       <section className="shell content-section" aria-label="按年份排列的日记">
         {yearGroups.length > 0 ? (
           <div className="archive-timeline">
@@ -151,11 +164,16 @@ export function DiaryIndexPage() {
           </div>
         ) : (
           <div className="empty-state" role="status">
-            <h2 className="empty-state__title">没有找到和「{trimmedQuery}」相关的日记</h2>
+            <h2 className="empty-state__title">
+              {trimmedQuery ? `没有找到和「${trimmedQuery}」相关的日记` : '本卷暂无日记'}
+            </h2>
             <p className="empty-state__desc">
               换个词试试，比如 Rust、Docker、MySQL，或者直接输入日期 2026-08。
             </p>
-            <button type="button" className="button-secondary" onClick={() => setQuery('')}>
+            <button type="button" className="button-secondary" onClick={() => {
+              setQuery('');
+              setVolume(null);
+            }}>
               看全部日记
             </button>
           </div>

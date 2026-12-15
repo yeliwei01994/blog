@@ -2,86 +2,47 @@ import { Link } from 'react-router-dom';
 import { BaseLayout } from '../components/BaseLayout';
 import { SITE } from '../../site/site-config';
 
-const FOCUS_AREAS = ['计算机视觉', '深度学习', 'Rust / Go', '工程开发'] as const;
-
 export function AboutPage() {
   return (
-    <BaseLayout title="关于" description="叶厉为是谁，做过哪些项目，为什么写这个博客。">
-      <header className="page-hero shell">
-        <div>
-          <p className="eyebrow">关于</p>
-          <h1>关于我</h1>
-          <p className="page-hero__desc">
-            做视觉算法，也做工程开发。最近在学 Rust 和 Go。
-          </p>
-        </div>
-      </header>
-
-      <section className="shell content-section about-profile-grid" aria-label="作者简介">
-        <aside className="author-card" aria-label="个人名片">
-          <div className="author-card__header">
-            <div className="author-card__monogram" aria-hidden="true">
-              叶
-            </div>
-            <div>
-              <h2 className="author-card__name">{SITE.author}</h2>
-              <p className="author-card__role">视觉算法与工程开发</p>
-            </div>
+    <BaseLayout title="关于" description="叶厉为的个人档案与代表工作。">
+      <div className="shell">
+        <header className="page-hero">
+          <div>
+            <p className="eyebrow">ABOUT</p>
+            <h1>关于我</h1>
           </div>
-
-          <dl className="author-card__facts">
-            <div className="author-card__fact">
+        </header>
+        <section className="codex-book" aria-label="作者简介">
+          <div className="codex-leaf">
+            <p className="eyebrow">I · PROFILE</p>
+            <h2>你好，我是{SITE.author}。</h2>
+            <dl>
               <dt>毕业院校</dt>
               <dd>Tokai University</dd>
+              <dt>研究与开发方向</dt>
+              <dd>计算机视觉、深度学习、Agent 开发</dd>
+              <dt>技术栈</dt>
+              <dd>Rust · Python · TypeScript · React · PyTorch</dd>
+            </dl>
+            <div className="codex-links">
+              <a href={SITE.social[0].href} target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+              <Link to="/guestbook/">Guestbook →</Link>
             </div>
-            <div className="author-card__fact">
-              <dt>研究课题</dt>
-              <dd>基于面部视频的非接触式疲劳评估</dd>
-            </div>
-          </dl>
-
-          <div>
-            <p className="footer-heading">在做的方向</p>
-            <ul className="author-tags" aria-label="技术方向">
-              {FOCUS_AREAS.map((tag) => (
-                <li key={tag}>{tag}</li>
-              ))}
-            </ul>
+            <span className="folio" aria-hidden="true">— i —</span>
           </div>
-
-          <div className="author-card__links">
-            <a href="https://github.com/yeliwei01994" target="_blank" rel="noopener noreferrer">
-              GitHub ↗
-            </a>
-            <Link to="/guestbook/">给我留言 →</Link>
+          <div className="codex-leaf">
+            <p className="eyebrow">II · SELECTED WORK</p>
+            <h2>代表工作</h2>
+            <h3>非接触式疲劳评估</h3>
+            <p>在 Tokai University，我研究如何通过面部视频评估疲劳状态。</p>
+            <h3>YOLOv8 工业视觉与多目标跟踪</h3>
+            <p>用 YOLOv8 做区域人数统计和目标跟踪，也做过图像尺寸测量与工业视觉检测。</p>
+            <h3>Agent 编排与工程系统</h3>
+            <p>我在这里记录 Agent 工作流的编排过程，以及服务拆分和数据存储中的工程取舍。</p>
+            <span className="folio" aria-hidden="true">— ii —</span>
           </div>
-        </aside>
-
-        <div className="about-prose">
-          <p className="about-lead">你好，我是叶厉为。</p>
-
-          <div className="about-section">
-            <h2>做过什么</h2>
-            <p>
-              我毕业于 Tokai University，研究方向是基于面部视频的非接触式疲劳评估。读书和工作这几年，除了疲劳评估，还做过 YOLOv8 区域人数统计、目标跟踪、图像尺寸测量和工业视觉检测。
-            </p>
-          </div>
-
-          <div className="about-section">
-            <h2>最近在学什么</h2>
-            <p>
-              这段时间主要在学 Rust 和 Go，计算机视觉、深度学习和工程开发也一直在做。比起把代码写到能跑，我现在更在意服务怎么拆、数据怎么存、项目怎么组织才更稳。
-            </p>
-          </div>
-
-          <div className="about-section">
-            <h2>为什么写这个博客</h2>
-            <p>
-              {SITE.title} 是我留给自己的笔记本。学了什么、项目里怎么做的、在哪儿踩了坑，都尽量照实写下来。零散的排障记录放在一起，回头翻的时候，能看清当时是怎么一步步想过来的。
-            </p>
-          </div>
-        </div>
-      </section>
+        </section>
+      </div>
     </BaseLayout>
   );
 }

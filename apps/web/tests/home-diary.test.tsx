@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 
@@ -21,16 +21,41 @@ import { HomePage } from '../src/app/pages/HomePage';
 describe('homepage diary list', () => {
   beforeEach(() => { document.body.innerHTML = ''; });
 
-  it('collapses diary entries after the first three rows and can expand them', async () => {
+  it('opens a tome, switches entries and returns to the library', async () => {
     const user = userEvent.setup();
-    render(<MemoryRouter><HomePage /></MemoryRouter>);
+    const { unmount } = render(<MemoryRouter><HomePage /></MemoryRouter>);
+    expect(screen.getByText(/10 ENTRIES/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /LATEST ENTRY/ })).toHaveAttribute('href', '/diary/entry-0/');
+    await user.click(screen.getByRole('button', { name: /SCROLL TO ENTER/ }));
+    expect(screen.getByText('Tokai University')).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'PageDown' });
+    expect(screen.getAllByRole('button', { name: /ENTRIES ·/ })).toHaveLength(5);
+    await user.click(screen.getByRole('button', { name: /排障手记/ }));
+    expect(fireEvent.wheel(screen.getByRole('dialog'), { deltaY: -80 })).toBe(true);
+    fireEvent.keyDown(window, { key: 'PageUp' });
+    expect(screen.getByText('SELECT A TOME')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /日记/ })).toHaveLength(10);
+    expect(screen.getByRole('article')).toHaveTextContent('日记 1');
+    await user.click(screen.getByRole('button', { name: /日记 2$/ }));
+    expect(screen.getByRole('article')).toHaveTextContent('日记 2');
+    expect(screen.getByRole('link', { name: /OPEN FULL PAGE/ })).toHaveAttribute('href', '/diary/entry-1/');
+    await user.click(screen.getByRole('button', { name: /BACK TO LIBRARY/ }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    unmount();
+  });
 
-    expect(screen.getAllByRole('article')).toHaveLength(9);
-    expect(screen.getByRole('button', { name: /展开更多日记/ })).toHaveAttribute('aria-expanded', 'false');
-
-    await user.click(screen.getByRole('button', { name: /展开更多日记/ }));
-
-    expect(screen.getAllByRole('article')).toHaveLength(10);
-    expect(screen.getByRole('button', { name: /收起日记/ })).toHaveAttribute('aria-expanded', 'true');
+  it('advances once per wheel gesture and supports keys, dots and swipes', () => {
+    const { unmount } = render(<MemoryRouter><HomePage /></MemoryRouter>);
+    fireEvent.wheel(window, { deltaY: 1 });
+    fireEvent.wheel(window, { deltaY: 1 });
+    expect(screen.getByText('Tokai University')).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'ArrowUp' });
+    expect(screen.getByText('YE / ARCHIVE')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Scene 3' }));
+    expect(screen.getByText('SELECT A TOME')).toBeInTheDocument();
+    fireEvent.touchStart(window, { touches: [{ clientX: 40, clientY: 40 }] });
+    fireEvent.touchEnd(window, { changedTouches: [{ clientX: 40, clientY: 100 }] });
+    expect(screen.getByText('Tokai University')).toBeInTheDocument();
+    unmount();
   });
 });

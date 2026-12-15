@@ -21,13 +21,13 @@ export function BaseLayout({
   }, [title, description]);
 
   return (
-    <>
+    <div className="codex">
       <a className="skip-link" href="#main-content">
         跳到正文
       </a>
       <SiteHeader />
       <main id="main-content">{children}</main>
       <SiteFooter />
-    </>
+    </div>
   );
 }

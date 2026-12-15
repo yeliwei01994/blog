@@ -1,25 +1,23 @@
 import { NavLink } from 'react-router-dom';
 import { SITE } from '../site-config';
-import { ThemeToggle } from './ThemeToggle';
+
+const labels = { '/': 'HOME', '/diary/': 'ARCHIVE', '/about/': 'ABOUT' };
+
+export function SiteNavigation({ label }: { label: string }) {
+  return (
+    <div className="shell codex-bar">
+      <NavLink className="codex-brand" to="/">{SITE.title}</NavLink>
+      <nav aria-label={label}>
+        {SITE.nav.map(({ href }) => (
+          <NavLink key={href} to={href} end={href === '/'}>{labels[href]}</NavLink>
+        ))}
+        <NavLink to="/guestbook/">GUESTBOOK</NavLink>
+        <a href={SITE.social[0].href} target="_blank" rel="noopener noreferrer">GITHUB ↗</a>
+      </nav>
+    </div>
+  );
+}
 
 export function SiteHeader() {
-  return (
-    <header className="site-header">
-      <div className="site-header__inner shell">
-        <NavLink className="brand" to="/" aria-label={`${SITE.title} 首页`}>
-          YE<span aria-hidden="true">/</span>blog
-        </NavLink>
-        <nav className="site-nav" aria-label="主导航">
-          {SITE.nav.map((item) => (
-            <NavLink key={item.href} to={item.href} end={item.href === '/'}>
-              {item.label}
-            </NavLink>
-          ))}
-        </nav>
-        <div className="header-actions">
-          <ThemeToggle />
-        </div>
-      </div>
-    </header>
-  );
+  return <header className="codex-header"><SiteNavigation label="主导航" /></header>;
 }

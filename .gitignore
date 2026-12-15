@@ -27,3 +27,6 @@ apps/guestbook-api/.env
 
 # local isolated worktrees
 .worktrees/
+
+# local concept art & blender source files
+images/concept-book/

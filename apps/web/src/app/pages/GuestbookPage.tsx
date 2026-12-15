@@ -11,10 +11,10 @@ export function GuestbookPage() {
       <section className="shell guestbook-page">
         <header className="page-hero">
           <div>
-            <p className="eyebrow">来信</p>
+            <p className="eyebrow">Visitor’s Ledger</p>
             <h1>留言板</h1>
             <p className="page-hero__desc">
-              读文章时有疑问、有补充，或者只是路过打声招呼，都可以写在这里。留言由博客自带的一个小后端保存在 PostgreSQL 里。
+              读文章时有疑问、有补充，或者只是路过打声招呼，都可以写在这里。
             </p>
           </div>
         </header>
@@ -26,7 +26,7 @@ export function GuestbookPage() {
             <p>
               对某篇日记有不同看法、工作里遇到相似的问题，或者就想说句你好，都欢迎。
             </p>
-            <div className="author-card__links">
+            <div className="codex-links">
               <Link to="/diary/">去看日记 →</Link>
               <Link to="/about/">关于我 →</Link>
             </div>
