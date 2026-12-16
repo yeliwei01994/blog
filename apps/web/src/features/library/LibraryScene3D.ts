@@ -1,4 +1,6 @@
 import * as T from 'three';
+import { bindShelves } from './library-shelves';
+import type { DiarySummary } from '../diary/diary-types';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -9,25 +11,40 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { withBase } from '../../site/site-url';
 import { TOME_DEFINITIONS } from './library-engine';
 import { bindAltarBook, createTomePages } from './AltarBook';
+import type { createLibraryAudio } from './library-audio';
 import { acts, lights, tomes } from './library-camera.json';
 
 const vector = (values: number[]) => new T.Vector3().fromArray(values);
 const poses = acts.map(a => ({ position: vector(a.position), target: vector(a.target), fov: a.fov }));
 
+const atmospheres = [
+  { name: 'Moonlight', moon: 0xb8d8ff, beam: new T.Color(.58, .76, 1), sky: 0xc1d8ff, fog: 0x090f1e },
+  { name: 'Crimson Dusk', moon: 0xff897d, beam: new T.Color(1, .26, .2), sky: 0xed8192, fog: 0x290e19 },
+  { name: 'Gilded Archive', moon: 0xffdc91, beam: new T.Color(1, .72, .28), sky: 0xffdfa1, fog: 0x251909 },
+].map(a => ({ ...a, moon: new T.Color(a.moon), sky: new T.Color(a.sky), fog: new T.Color(a.fog) }));
+
+const mainCount = lights.braziers.length;
+const firePositions = [...lights.braziers, ...lights.wallBraziers];
+
 function addCombustion(scene: T.Scene, uTime: { value: number }) {
+  const uFire = { value: new Float32Array(firePositions.length).fill(1) };
   const planes = new T.PlaneGeometry(1.65, 2.35);
   // The exported light sits 0.41 m above the front rim. Rear bowls scale proportionally.
   planes.translate(0, 2.35 / 2 - .41, 0);
   const flame = new T.ShaderMaterial({
-    uniforms: { uTime }, side: T.DoubleSide, forceSinglePass: true,
+    uniforms: { uTime, uFire }, side: T.DoubleSide, forceSinglePass: true,
     transparent: true, depthWrite: false, blending: T.AdditiveBlending,
     vertexShader: `
       varying vec2 vUv;
+      uniform float uFire[${firePositions.length}];
       varying float seed;
       void main() {
         vUv = uv;
         seed = float(gl_InstanceID) * 7.31;
-        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.);
+        int bowl = gl_InstanceID / 3;
+        float size = bowl < ${mainCount} ? uFire[bowl] : 1.;
+        vec3 rim = vec3(0., -.41, 0.);
+        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(mix(rim, position, size), 1.);
       }`,
     fragmentShader: `
       uniform float uTime;
@@ -59,8 +76,8 @@ function addCombustion(scene: T.Scene, uTime: { value: number }) {
         gl_FragColor = vec4(col, mask * .63);
       }`,
   });
-  const wallBraziers = lights.wallBraziers ?? [];
-  const flames = new T.InstancedMesh(planes, flame, (lights.braziers.length + wallBraziers.length) * 3);
+  const flames = new T.InstancedMesh(planes, flame, firePositions.length * 3);
+  flames.instanceMatrix.setUsage(T.DynamicDrawUsage);
   const origins: number[] = [], seeds: number[] = [];
   const matrix = new T.Matrix4();
   let instanceIndex = 0;
@@ -75,15 +92,22 @@ function addCombustion(scene: T.Scene, uTime: { value: number }) {
       seeds.push(j / 36, Math.random(), Math.random(), scale);
     }
   });
-  wallBraziers.forEach((position, i) => {
-    const scale = .36;
+  const wallScale = new T.Vector3();
+  function setWallFlame(i: number, level: number) {
+    const position = lights.wallBraziers[i];
+    wallScale.setScalar(.36 * level);
     for (let j = 0; j < 3; j++) {
-      matrix.makeRotationY(j * Math.PI / 3 + i * .71).scale(new T.Vector3().setScalar(scale));
-      flames.setMatrixAt(instanceIndex++, matrix.setPosition(vector(position)));
+      matrix.makeRotationY(j * Math.PI / 3 + i * .71).scale(wallScale);
+      matrix.setPosition(position[0], position[1] - .41 * .36 * (1 - level), position[2]);
+      flames.setMatrixAt((mainCount + i) * 3 + j, matrix);
     }
+    flames.instanceMatrix.needsUpdate = true;
+  }
+  lights.wallBraziers.forEach((position, i) => {
+    setWallFlame(i, 1);
     for (let j = 0; j < 4; j++) {
       origins.push(...position);
-      seeds.push(j / 4, Math.random(), Math.random(), scale);
+      seeds.push(j / 4, Math.random(), Math.random(), .36);
     }
   });
   const sparks = new T.BufferGeometry();
@@ -92,9 +116,10 @@ function addCombustion(scene: T.Scene, uTime: { value: number }) {
   sparks.computeBoundingSphere();
   sparks.boundingSphere!.radius += 4;
   const embers = new T.ShaderMaterial({
-    uniforms: { uTime }, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+    uniforms: { uTime, uFire }, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
     vertexShader: `
       uniform float uTime;
+      uniform float uFire[${firePositions.length}];
       attribute vec4 aSeed;
       varying float brightness;
       void main() {
@@ -105,7 +130,9 @@ function addCombustion(scene: T.Scene, uTime: { value: number }) {
         vec4 view = modelViewMatrix * vec4(position + drift * aSeed.w, 1.);
         gl_Position = projectionMatrix * view;
         gl_PointSize = clamp((26. + 20. * aSeed.z) * aSeed.w / max(.1,-view.z), 1.3, 6.);
-        brightness = smoothstep(0.,.12,age) * (1.-smoothstep(.48,1.,age))
+        int wallVertex = gl_VertexID - ${mainCount * 36};
+        int bowl = wallVertex < 0 ? gl_VertexID / 36 : ${mainCount} + wallVertex / 4;
+        brightness = uFire[bowl] * smoothstep(0.,.12,age) * (1.-smoothstep(.48,1.,age))
                    * (.72 + .28 * sin(uTime * 12. + angle * 5.));
       }`,
     fragmentShader: `
@@ -116,15 +143,18 @@ function addCombustion(scene: T.Scene, uTime: { value: number }) {
       }`,
   });
   scene.add(flames, new T.Points(sparks, embers));
+  return { levels: uFire.value, setWallFlame };
 }
 
-function illuminate(scene: T.Scene) {
+function illuminate(scene: T.Scene, bowls: { lit: boolean; flare: number }[]) {
   const uTime = { value: 0 };
-  addCombustion(scene, uTime);
+  const { levels, setWallFlame } = addCombustion(scene, uTime);
   const moon = new T.SpotLight(0xb8d8ff, 1400, 72, .42, .8);
   moon.position.fromArray(lights.oculus);
   moon.target.position.fromArray(lights.altar);
-  scene.add(moon, moon.target, new T.HemisphereLight(0xc1d8ff, 0x735038, .42));
+  const sky = new T.HemisphereLight(0xc1d8ff, 0x735038, .42);
+  const beamColor = atmospheres[0].beam.clone();
+  scene.add(moon, moon.target, sky);
   const fires = lights.braziers.map(position => {
     const fire = new T.PointLight(0xff8634, 32, 11);
     fire.position.fromArray(position);
@@ -148,7 +178,7 @@ function illuminate(scene: T.Scene) {
   const height = axis.length();
   const beamMaterial = new T.ShaderMaterial({
     transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide,
-    uniforms: { uTime },
+    uniforms: { uTime, uColor: { value: beamColor } },
     vertexShader: `
       varying vec2 vUv;
       varying vec3 vNormalView;
@@ -162,6 +192,7 @@ function illuminate(scene: T.Scene) {
       }`,
     fragmentShader: `
       uniform float uTime;
+      uniform vec3 uColor;
       varying vec2 vUv;
       varying vec3 vNormalView;
       varying vec3 vViewPos;
@@ -175,7 +206,7 @@ function illuminate(scene: T.Scene) {
         float wisps = smoothstep(0., 1., sin(angle * 31. - uTime * .34 + cloud * 2.));
         float shimmer = (.71 + .13 * cloud + .31 * shafts + .13 * wisps)
                       * (1. + .06 * sin(uTime * .41));
-        gl_FragColor = vec4(.58, .76, 1., .115 * radial * vertical * shimmer);
+        gl_FragColor = vec4(uColor, .115 * radial * vertical * shimmer);
       }`,
   });
   const beam = new T.Mesh(new T.CylinderGeometry(2.6, 5.2, height, 48, 20, true), beamMaterial);
@@ -231,7 +262,13 @@ function illuminate(scene: T.Scene) {
       }`,
   }));
   beam.add(dust);
-  return (time: number, center?: T.Vector3) => {
+  return (time: number, dt: number, atmosphere: number, center?: T.Vector3) => {
+    const palette = atmospheres[atmosphere];
+    const blend = 1 - Math.exp(-dt * 2.3);
+    moon.color.lerp(palette.moon, blend);
+    beamColor.lerp(palette.beam, blend);
+    sky.color.lerp(palette.sky, blend);
+    scene.fog?.color.lerp(palette.fog, blend);
     uTime.value = time;
     moon.intensity = 1400 + 140 * Math.sin(time * .65) + 65 * Math.sin(time * 1.45);
     if (center) {
@@ -239,11 +276,19 @@ function illuminate(scene: T.Scene) {
       bounce.position.copy(center).add(new T.Vector3(-.65, 3.1, 1.85));
       bounce.intensity = moon.intensity * .026;
     }
+    bowls.forEach((bowl, i) => {
+      bowl.flare *= Math.exp(-dt * 5);
+      const target = bowl.lit ? 1 + bowl.flare : 0;
+      if (levels[i] === target) return;
+      const level = T.MathUtils.damp(levels[i], target, 12, dt);
+      levels[i] = Math.abs(level - Number(bowl.lit)) < .001 && bowl.flare < .001 ? Number(bowl.lit) : level;
+      if (i >= mainCount) setWallFlame(i - mainCount, levels[i]);
+    });
     fires.forEach((fire, i) => {
       const t = time + i * 13.37;
       const sway = Math.sin(4.3 * t + Math.sin(2.1 * t));
       const pulse = Math.sin(9.7 * t + sway) + .55 * Math.sin(18.3 * t);
-      fire.intensity = 36 + 5.5 * sway + 4.2 * pulse;
+      fire.intensity = levels[i] * (36 + 5.5 * sway + 4.2 * pulse);
       fire.position.fromArray(lights.braziers[i]);
       fire.position.x += .075 * sway;
       fire.position.y += .055 * pulse;
@@ -371,6 +416,53 @@ function bindTome(model: T.Object3D, index: number) {
   }};
 }
 
+function createSlateMap() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+  const pixels = ctx.createImageData(512, 512);
+  // Two staggered courses. Three reads height from red and roughness from green.
+  const turn = 2 * Math.PI / 512;
+  for (let y = 0; y < 512; y++) {
+    const v = (y + .5) % 256;
+    const wave = Math.sin(y * turn * 3);
+    for (let x = 0; x < 512; x++) {
+      const u = (x + .5 + (y >= 256 ? 128 : 0)) % 256;
+      const grain = Math.random() - .5;
+      const vein = Math.sin((x + 2 * y) * turn * 5 + wave * 3 + Math.sin(x * turn * 7));
+      const edge = Math.min(u, 256 - u, v, 256 - v) + grain + .6 * vein;
+      const face = T.MathUtils.smoothstep(edge, 1.4, 6);
+      const polish = .365 + .044 * vein + .02 * wave + .04 * grain;
+      const offset = (y * 512 + x) * 4;
+      pixels.data[offset] = 16 + face * (218 + 7 * vein + 15 * grain);
+      pixels.data[offset + 1] = 255 * T.MathUtils.lerp(.89 + .12 * grain, polish, face);
+      pixels.data[offset + 3] = 255;
+    }
+  }
+  ctx.putImageData(pixels, 0, 0);
+  const map = new T.CanvasTexture(canvas);
+  map.wrapS = map.wrapT = T.RepeatWrapping;
+  map.flipY = false;
+  map.channel = 1;
+  map.anisotropy = 4;
+  return map;
+}
+
+function finishSlate(geometry: T.BufferGeometry, material: T.MeshStandardMaterial, map: T.CanvasTexture) {
+  // Keep the baked stone colour UVs. Align the second UV set to the exported 1.95 × 1.25 slabs.
+  const pos = geometry.getAttribute('position');
+  const uv = new T.BufferAttribute(new Float32Array(pos.count * 2), 2);
+  for (let i = 0; i < pos.count; i++) {
+    uv.setXY(i, (pos.getX(i) + .255) / 3.9, (pos.getZ(i) + 36.875) / 2.5);
+  }
+  geometry.setAttribute('uv1', uv);
+  material.color.setHex(0x445660);
+  material.roughness = 1;
+  material.roughnessMap = material.bumpMap = map;
+  material.bumpScale = .035;
+  if (material instanceof T.MeshPhysicalMaterial) material.clearcoat = .035;
+}
+
 // The exported shelves and pillars reuse the same meshes hundreds of times.
 function instanceArchitecture(model: T.Object3D, roots: T.Object3D[]) {
   model.updateMatrixWorld(true);
@@ -427,6 +519,10 @@ export type TomeFlight = {
 };
 
 export function createLibraryScene(canvas: HTMLCanvasElement, state: {
+  audio: ReturnType<typeof createLibraryAudio>;
+  tip: (text: string) => void;
+  diaries: readonly DiarySummary[];
+  readDiary: (entry: DiarySummary) => void;
   flight?: TomeFlight | undefined;
   show: (index: number) => void; transition: (value: number) => void; settled: () => void;
   stage: number; active: number; moving: boolean;
@@ -451,7 +547,39 @@ export function createLibraryScene(canvas: HTMLCanvasElement, state: {
   generator.dispose();
   scene.environment = environment.texture;
   scene.environmentIntensity = .42;
-  const animateLights = illuminate(scene);
+  const bowls = firePositions.map((position, i) => ({
+    wall: i >= mainCount,
+    hit: new T.Sphere(vector(position), i >= mainCount ? .52 : .92 * position[1] / lights.braziers[0][1]),
+    lit: true, flare: 0,
+  }));
+  const rose = vector(lights.oculus);
+  const windowPlane = new T.Plane(new T.Vector3(0, 0, 1), -rose.z);
+  const hit = new T.Vector3();
+  let atmosphere = 0, announceUntil = 0;
+  const animateLights = illuminate(scene, bowls);
+  const lantern = new T.PointLight(0xffb05c, 0, 20);
+  const wispCanvas = document.createElement('canvas');
+  wispCanvas.width = wispCanvas.height = 128;
+  const wctx = wispCanvas.getContext('2d');
+  if (wctx) {
+    const g = wctx.createRadialGradient(64, 64, 2, 64, 64, 64);
+    g.addColorStop(0, 'rgba(255, 248, 224, 1)');
+    g.addColorStop(0.18, 'rgba(255, 198, 112, 0.85)');
+    g.addColorStop(0.48, 'rgba(255, 138, 48, 0.28)');
+    g.addColorStop(1, 'rgba(255, 110, 20, 0)');
+    wctx.fillStyle = g;
+    wctx.fillRect(0, 0, 128, 128);
+  }
+  const wispMat = new T.SpriteMaterial({
+    map: new T.CanvasTexture(wispCanvas),
+    transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending,
+  });
+  const lanternWisp = new T.Sprite(wispMat);
+  lanternWisp.scale.setScalar(.85);
+  lantern.add(lanternWisp);
+  const aim = new T.Vector3();
+  let lanternPower = 0;
+  scene.add(lantern);
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
   composer.addPass(new UnrealBloomPass(new T.Vector2(1, 1), .41, .55, .82));
@@ -477,16 +605,45 @@ export function createLibraryScene(canvas: HTMLCanvasElement, state: {
   let books: ReturnType<typeof bindTome>[] = [];
   let roots: T.Object3D[] = [];
   let inside = false, disposed = false, frame = 0, previous = 0, breath = 0;
-  function pick(): number {
-    if (state.stage !== 2 || state.moving) return -1;
-    ray.setFromCamera(pointer, camera);
-    return ray.intersectObjects(roots, true)[0]?.object.userData.volume ?? -1;
+  let shelves: ReturnType<typeof bindShelves> | undefined;
+  type ShelfBook = NonNullable<typeof shelves>['readable'][number];
+  let hovered: ShelfBook | undefined, paperAfter = 0;
+  let lastTip = '';
+  function tip(text: string) {
+    if (text === lastTip) return;
+    lastTip = text;
+    state.tip(text);
   }
-  function pickPage() {
-    if (!altarBook || state.stage !== 1 || state.moving || turning) return;
+  function pick(): ShelfBook | number | string | typeof bowls[number] | undefined {
+    if (!altarBook || state.moving) return;
     ray.setFromCamera(pointer, camera);
-    const hit = ray.intersectObjects(altarBook.pages, false)[0];
-    if (hit?.uv && hit.uv.y < .18) return hit.object === altarBook.pages[0] ? '/about/' : '/guestbook/';
+    if (state.stage === 2) {
+      const volume = ray.intersectObjects(roots, true)[0]?.object.userData.volume;
+      if (volume !== undefined) return volume;
+    }
+    if (state.stage === 1) {
+      const page = ray.intersectObjects(altarBook.pages, false)[0];
+      if (page) {
+        if (!turning && page.uv && page.uv.y < .18) return page.object === altarBook.pages[0] ? '/about/' : '/guestbook/';
+        return;
+      }
+    }
+    // From the entrance, front and rear silhouettes overlap on each side.
+    let nearest: typeof bowls[number] | undefined;
+    let best = Infinity;
+    for (const bowl of bowls) {
+      const { center, radius } = bowl.hit;
+      const distance = ray.ray.distanceSqToPoint(center);
+      if (distance > radius * radius) continue;
+      const angleSq = distance / ray.ray.origin.distanceToSquared(center);
+      if (angleSq < best) {
+        best = angleSq;
+        nearest = bowl;
+      }
+    }
+    if (nearest) return nearest;
+    if (ray.ray.intersectPlane(windowPlane, hit) && hit.distanceToSquared(rose) <= 5.5 ** 2) return 'rose';
+    if (state.stage === 0) return shelves?.readable.find(book => ray.ray.intersectsBox(book.hit));
   }
   function locate(event: MouseEvent) {
     const rect = canvas.getBoundingClientRect();
@@ -501,14 +658,29 @@ export function createLibraryScene(canvas: HTMLCanvasElement, state: {
     inside = false;
     pointer.set(0, 0);
     canvas.style.cursor = '';
+    if (!announceUntil) tip('');
     state.hover(-1);
   }
   function click(event: MouseEvent) {
     locate(event);
-    const index = pick();
-    if (index >= 0) state.open(index);
-    const path = pickPage();
-    if (path) window.location.assign(withBase(path));
+    const item = pick();
+    if (typeof item === 'number') state.open(item);
+    else if (item === 'rose') {
+      atmosphere = (atmosphere + 1) % atmospheres.length;
+      announceUntil = performance.now() + 1800;
+      state.audio.play('chime');
+      tip(atmospheres[atmosphere].name);
+    } else if (typeof item === 'string') window.location.assign(withBase(item));
+    else if (item && 'diary' in item) {
+      leave();
+      state.readDiary(item.diary);
+    } else if (item) {
+      announceUntil = 0;
+      item.lit = !item.lit;
+      item.flare = item.lit ? 1.25 : 0;
+      state.audio.setFires(mainCount * bowls.filter(b => b.lit).length / bowls.length);
+      state.audio.play(item.lit ? 'ignite' : 'extinguish');
+    }
     if (!inside) pointer.set(0, 0);
   }
   canvas.addEventListener('pointermove', move);
@@ -561,6 +733,7 @@ export function createLibraryScene(canvas: HTMLCanvasElement, state: {
     }
   }
 
+  let previousStage = 0, opening = false;
   function render(now: number) {
     if (state.flight?.phase === 'reading') {
       frame = requestAnimationFrame(render);
@@ -594,20 +767,66 @@ export function createLibraryScene(canvas: HTMLCanvasElement, state: {
     const bookZoom = Math.min(1, camera.aspect / ((altarBook?.aspect ?? 1) * .84));
     camera.zoom = i === 0 ? T.MathUtils.lerp(1, bookZoom, t)
       : T.MathUtils.lerp(bookZoom, Math.min(1, camera.aspect / 1.68), t);
-    animateLights(time, altarBook?.target);
+    animateLights(time, dt, atmosphere, altarBook?.target);
+    if (previousStage <= 1 && state.stage > 1) state.audio.play('summon');
+    previousStage = state.stage;
+    const unfolding = state.flight?.phase === 'opening' && now - state.flight.start >= 385;
+    if (unfolding && !opening) state.audio.play('paper');
+    opening = unfolding;
     if (altarBook) {
       const reading = state.stage === 1 && !state.moving;
       renderer.shadowMap.needsUpdate = altarBook.update(reading, still, dt);
+      if (!turning && altarBook.turning) state.audio.play('paper');
       turning = altarBook.turning;
     }
     for (const book of books) book.update(state.stage, camera.position, time, still ? 1 : 1 - Math.exp(-dt * 9), state.active);
     if (state.flight) animateTome(state.flight, now, still);
     camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    const enabled = inside && !still && !state.flight && state.stage < .35;
+    if (enabled) {
+      ray.setFromCamera(pointer, camera);
+      let distance = state.stage > 1 ? 5 : 10;
+      if (state.stage < 1 && Math.abs(ray.ray.direction.x) > .2) {
+        // Reach the asymmetric front shelves only when the ray crosses their bays.
+        const { origin, direction } = ray.ray;
+        const depth = (Math.sign(direction.x) * 7.7 - origin.x) / direction.x;
+        const z = origin.z + depth * direction.z;
+        distance = T.MathUtils.lerp(distance, depth, T.MathUtils.smoothstep(z, -1, 2) * (1 - T.MathUtils.smoothstep(state.stage, 0, .12)));
+      }
+      ray.ray.at(distance, aim);
+      aim.y = Math.max(aim.y, 1.15);
+      if (lantern.intensity < .001) lantern.position.copy(aim);
+      else lantern.position.lerp(aim, 1 - Math.exp(-dt * 9));
+    }
+    const clearance = 1 - T.MathUtils.smoothstep(state.stage, .04, .32);
+    lanternPower = T.MathUtils.damp(lanternPower, enabled ? 24 : 0, 8, dt);
+    const activeLight = lanternPower < .001 ? 0 : lanternPower * clearance;
+    const rise = T.MathUtils.smoothstep(lantern.position.y, 1.15, 2.8);
+    lantern.intensity = activeLight * (.3 + .7 * rise);
+    wispMat.opacity = Math.min(.92, activeLight / 22) * (.55 + .45 * rise);
+    lanternWisp.scale.setScalar((.78 + .1 * Math.sin(time * 4.2)) * (.62 + .38 * rise));
+    const entranceItem = inside && state.stage === 0 ? pick() : undefined;
+    const shelf = typeof entranceItem === 'object' && 'diary' in entranceItem ? entranceItem : undefined;
+    if (shelf && shelf !== hovered && now >= paperAfter) {
+      state.audio.play('paper');
+      paperAfter = now + 240;
+    }
+    hovered = shelf;
+    shelves?.update(shelf, lantern, time, dt, still);
     composer.render(dt);
+    const item = inside && state.stage !== 0 ? pick() : entranceItem;
     if (inside) {
-      const index = pick();
-      canvas.style.cursor = index >= 0 || pickPage() ? 'pointer' : '';
+      const index = typeof item === 'number' ? item : -1;
+      canvas.style.cursor = item !== undefined ? 'pointer' : '';
       if (index !== state.active) state.hover(index);
+    }
+    if (shelf || now >= announceUntil || state.moving) {
+      announceUntil = 0;
+      if (item === 'rose') tip('ROSE WINDOW · SHIFT ATMOSPHERE');
+      else if (typeof item === 'object' && 'diary' in item) tip(`SHELF BOOK · 点击抽阅《${item.diary.title}》`);
+      else if (typeof item === 'object') tip(`${item.wall ? 'WALL TORCH' : 'BRAZIER'} · CLICK TO ${item.lit ? 'EXTINGUISH' : 'IGNITE'}`);
+      else tip('');
     }
     frame = requestAnimationFrame(render);
   }
@@ -615,9 +834,15 @@ export function createLibraryScene(canvas: HTMLCanvasElement, state: {
   const draco = new DRACOLoader().setDecoderPath(withBase('/draco/'));
   new GLTFLoader().setDRACOLoader(draco).load(withBase('/models/endless-library.glb'), result => {
     if (disposed) { release(result.scene); return; }
+    let slateMap: T.CanvasTexture | undefined;
     // Keep hidden exports attached for disposal, excluding them from architecture batches.
     result.scene.traverse(node => {
       const mats = node instanceof T.Mesh ? (Array.isArray(node.material) ? node.material : [node.material]) : [];
+      for (const material of mats) {
+        if (node instanceof T.Mesh && material instanceof T.MeshStandardMaterial && /^slate/i.test(material.name)) {
+          finishSlate(node.geometry, material, slateMap ??= createSlateMap());
+        }
+      }
       if (
         /^lunar[_\s]dust$|motes[_\s]crossing/i.test(node.name) ||
         mats.some(m => /^lunar[_\s]dust$|suspended[_\s]flecks|amber.*flame|flame|wick/i.test(m.name))
@@ -638,7 +863,8 @@ export function createLibraryScene(canvas: HTMLCanvasElement, state: {
     }
     books = TOME_DEFINITIONS.map((_, i) => bindTome(result.scene, i));
     roots = books.map(book => book.root);
-    instanceArchitecture(result.scene, roots);
+    shelves = bindShelves(result.scene, state.diaries);
+    instanceArchitecture(result.scene, [...roots, ...shelves.readable.map(book => book.mesh)]);
     render(performance.now());
     state.progress(100);
   }, event => {

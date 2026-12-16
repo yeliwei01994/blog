@@ -4,7 +4,8 @@ import { diarySummaries, loadDiaryArticle } from '../../generated/diary';
 import type { DiarySummary } from '../diary/diary-types';
 import { classifyDiariesByTome, TOME_DEFINITIONS, type Tome } from './library-engine';
 import { profile, work } from './book-content';
-import { acts } from './library-camera.json';
+import { createLibraryAudio } from './library-audio';
+import { acts, lights } from './library-camera.json';
 import { withBase } from '../../site/site-url';
 import type { TomeFlight } from './LibraryScene3D';
 import { createHeroBurn, BURN_MS } from './hero-burn';
@@ -13,7 +14,8 @@ import './library-journey.css';
 const groups = classifyDiariesByTome(diarySummaries);
 const latest = diarySummaries[0];
 const count = diarySummaries.length;
-function useJourney(open: (tome: Tome) => void) {
+type Reading = { tome: Tome; entry?: DiarySummary };
+function useJourney(open: (reading: Reading) => void) {
   const go = useRef<(act: number) => void>(() => {});
   const [moving, setMoving] = useState(false);
   const track = useRef<HTMLElement>(null);
@@ -25,7 +27,26 @@ function useJourney(open: (tome: Tome) => void) {
   const [progress, setProgress] = useState(0);
   const [active, setActive] = useState(-1);
   const curtain = useRef<HTMLDivElement>(null);
+  const [audio] = useState(() => createLibraryAudio(lights.braziers.length));
+  const [sound, setSound] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [tip, setTip] = useState('');
+  async function toggleSound() {
+    if (sound) {
+      audio.close();
+      setSound(false);
+    } else {
+      setPending(true);
+      setSound(await audio.enable());
+      setPending(false);
+    }
+  }
   const scene = useRef({
+    audio, tip: setTip, diaries: diarySummaries,
+    readDiary(entry: DiarySummary) {
+      const tome = TOME_DEFINITIONS.find(t => groups[t.id].includes(entry));
+      if (tome) open({ tome, entry });
+    },
     ready: false, flight: undefined as TomeFlight | undefined,
     stage: 0, moving: false, active: -1,
     hover(index: number) {
@@ -43,7 +64,7 @@ function useJourney(open: (tome: Tome) => void) {
       setMoving(true);
       this.hover(-1);
     },
-    show: (index: number) => open(TOME_DEFINITIONS[index]),
+    show: (index: number) => open({ tome: TOME_DEFINITIONS[index] }),
     transition(value: number) {
       if (curtain.current) curtain.current.style.opacity = String(value);
     },
@@ -60,6 +81,7 @@ function useJourney(open: (tome: Tome) => void) {
     },
     loading: true,
     failed() {
+      setTip('');
       this.loading = false;
       setProgress(-1);
     },
@@ -173,14 +195,15 @@ function useJourney(open: (tome: Tome) => void) {
       disposed = true;
       state.ready = false;
       destroy?.();
+      audio.close();
       if (request) cancelAnimationFrame(request);
       window.removeEventListener('wheel', wheel);
       window.removeEventListener('keydown', key);
       window.removeEventListener('touchstart', touchStart);
       window.removeEventListener('touchend', touchEnd);
     };
-  }, []);
-  return { track, canvas, curtain, hero, embers, heroPhase, act, progress, moving, go, highlight, active, selectTome, returnTome };
+  }, [audio]);
+  return { sound, pending, toggleSound, tip, track, canvas, curtain, hero, embers, heroPhase, act, progress, moving, go, highlight, active, selectTome, returnTome };
 }
 
 function Links({ header = false }) {
@@ -266,10 +289,10 @@ function DiaryLeaf({ entry }: { entry: DiarySummary }) {
   </article>;
 }
 
-function Reader({ tome, close }: { tome: Tome; close: () => void }) {
+function Reader({ tome, entry: initial, close }: Reading & { close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const entries = groups[tome.id];
-  const [entry, select] = useState(entries[0]);
+  const [entry, select] = useState(initial ?? entries[0]);
   useLayoutEffect(() => {
     const el = dialog.current!;
     const overflow = document.body.style.overflow;
@@ -303,8 +326,8 @@ function Reader({ tome, close }: { tome: Tome; close: () => void }) {
 }
 
 export function LibraryJourney() {
-  const [tome, setTome] = useState<Tome>();
-  const { track, canvas, curtain, hero, embers, heroPhase, act, progress, moving, go, highlight, active, selectTome, returnTome } = useJourney(setTome);
+  const [reading, setReading] = useState<Reading>();
+  const { sound, pending, toggleSound, tip, track, canvas, curtain, hero, embers, heroPhase, act, progress, moving, go, highlight, active, selectTome, returnTome } = useJourney(setReading);
   const selected = TOME_DEFINITIONS[active];
   return <div className="lj-root">
     <a className="skip-link" href="#main-content">跳到正文</a>
@@ -314,7 +337,14 @@ export function LibraryJourney() {
           {acts.map((stop, i) => <button key={stop.id} aria-label={`Scene ${i + 1}`}
             aria-current={act === i + 1 ? 'step' : undefined} onClick={() => go.current(i + 1)} />)}
         </nav>
-        <header className="lj-bar"><Link to="/">YE / BLOG</Link><Links header /></header>
+        <header className="lj-bar">
+          <Link to="/">YE / BLOG</Link>
+          <Links header />
+          <button className="lj-sound" aria-pressed={sound} disabled={pending} onClick={toggleSound}>
+            SOUND: {sound ? 'ON' : 'OFF'}
+          </button>
+        </header>
+        <div className="lj-scene-tip" aria-live="polite">{tip}</div>
         <div className="lj-camera" aria-hidden="true">
           {progress < 0
             ? <img className="lj-scene" data-ready="true" alt=""
@@ -354,6 +384,6 @@ export function LibraryJourney() {
     </main>
     <footer role="contentinfo" className="lj-bar"><Link to="/">YE / blog</Link><Links /></footer>
     <div className="lj-curtain" aria-hidden="true" ref={curtain} />
-    {tome && <Reader tome={tome} close={() => { returnTome(); setTome(undefined); }} />}
+    {reading && <Reader {...reading} close={() => { returnTome(); setReading(undefined); }} />}
   </div>;
 }
