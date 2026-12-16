@@ -55,9 +55,14 @@ function useJourney(open: (tome: Tome) => void) {
     },
     progress(value: number) {
       this.ready = value === 100;
+      if (value === 100) this.loading = false;
       setProgress(value);
     },
-    failed: () => setProgress(-1),
+    loading: true,
+    failed() {
+      this.loading = false;
+      setProgress(-1);
+    },
   });
   function highlight(index: number) {
     if (!scene.current.moving) scene.current.hover(index);
@@ -87,7 +92,7 @@ function useJourney(open: (tome: Tome) => void) {
 
     const reading = () => !!root.parentElement?.querySelector('.lj-reader[open]');
     go.current = target => {
-      if (state.moving || reading() || request || target === current || target < 1 || target > acts.length) return;
+      if (state.loading || state.moving || reading() || request || target === current || target < 1 || target > acts.length) return;
       state.hover(-1);
       const start = performance.now();
       const burn = current === 1 && target === 2 && !motion?.matches && !/jsdom/i.test(navigator.userAgent);
