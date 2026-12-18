@@ -2,16 +2,22 @@
 
 叶厉为的个人技术博客与工程档案库。前端采用 **React 19 + Vite + TypeScript + Three.js** 构建为静态网站，核心首页以 **60fps 实时 3D 无尽哥特档案书库（Endless Gothic Archive Library）** 为舞台，并全站统一为「暗黑哥特书库 × 复古羊皮纸典籍」视觉体系。
 
-默认部署地址：[`https://yeliwei01994.github.io/blog/`](https://yeliwei01994.github.io/blog/)
+- **主站地址（Cloudflare Workers 全球 CDN，推荐）**：[`https://blog.yeliwei01994.workers.dev/`](https://blog.yeliwei01994.workers.dev/)
+- **备用镜像（GitHub Pages）**：[`https://yeliwei01994.github.io/blog/`](https://yeliwei01994.github.io/blog/)
 
 ---
 
 ## 核心特性
 
 ### 1. 四幕 60fps 实时 3D 书库首页
-- **Blender Cycles 烘焙 3D 资产（零外网 CDN）**：
-  - 使用本地 Draco 压缩 GLB 模型（`apps/web/public/models/endless-library.glb`，约 14.8 MB，内嵌 31 张烘焙与法线贴图）及本地 Draco 解码器（`apps/web/public/draco/`），全部路径经 `withBase()` 适配 GitHub Pages 子路径部署。
-  - 内置 PMREM 金属环境反射、克制 `UnrealBloomPass` 电影泛光、后墙大玫瑰彩窗斜射丁达尔月光束、4 座主火盆与 20 座锻铁壁挂火盆 GLSL 动态火焰及火星粒子、480 颗全厅立体飘浮光尘与鼠标真 3D 镜头视差。
+- **Blender Cycles 烘焙 3D 资产（WebP + Draco 轻量化，零外网 CDN）**：
+  - 使用本地 Draco 压缩 GLB 模型（`apps/web/public/models/endless-library.glb`，已压缩至 **5.44 MB**，内嵌 29 张 WebP 分级烘焙与法线贴图）及本地 Draco 解码器（`apps/web/public/draco/`），全部路径经 `withBase()` 适配根路径与子路径部署。
+  - 内置 PMREM 金属环境反射、程序化暗黑哥特石板地 PBR、克制 `UnrealBloomPass` 电影泛光、后墙大玫瑰彩窗斜射丁达尔月光束、4 座主火盆与 20 座锻铁壁挂火盆 GLSL 动态火焰及火星粒子、480 颗全厅立体飘浮光尘与鼠标真 3D 镜头视差。
+- **场景探索与纯代码音效互动**：
+  - **提灯探馆（仅第 1 幕）**：鼠标化作柔和暖金提灯火灵在 3D 空间游走，照亮暗处书架与石柱；扫过一、二楼全纵深书架时触发霍格沃茨式「提灯扫书感应」微动波浪。
+  - **随手抽书读日记**：左右前景书架各 5 本（共 10 本）带暗金微光呼吸的藏书绑定真实日记，悬停向外抽出并浮现标题，点击直接打开羊皮纸阅读器定位该篇。
+  - **点灭火盆与切换大殿氛围**：点击 4 座主火盆或 20 座壁挂火炬可独立点灭/重燃；点击后墙大玫瑰彩窗可在「银蓝月夜 / 暮光绯红 / 秘境鎏金」3 种大殿光影间平滑切换。
+  - **纯代码 Web Audio 音效**（默认静音，顶栏 `SOUND` 开关）：零外部音频文件，实时合成大殿环境火声、点灭呼啸、玫瑰窗钟鸣、翻书纸张沙沙声与典籍召唤共鸣。
 - **第一幕 · 书库入口（Entrance）**：
   - 极简英文主标题 `YE / ARCHIVE` 与副标 `Vision · Deep Learning · Agent Systems`，支持滚轮、键盘（`↑`/`↓`/`PageUp`/`PageDown`）、触屏轻扫及右侧进度点一格一格切换场景。
   - 离开第一幕推入书库时，首页标题触发 **1000ms 灰烬燃烧消退（Ember & Ash Dissolve）** 特效，沿燃烧锋面迸发 210 颗炽热火星与灰烬碎屑粒子。
@@ -44,7 +50,7 @@
 | 内容系统 | Markdown（Frontmatter）+ 构建期静态内容生成脚本 |
 | 质量保障 | Vitest + Testing Library + JSDOM（14 个测试文件、57 项用例）+ `tsc --noEmit` |
 | 留言板后端 | Node.js + PostgreSQL（位于 `apps/guestbook-api/`） |
-| 部署 | GitHub Actions → GitHub Pages |
+| 部署 | Cloudflare Workers Static Assets（主站，全球 CDN）+ GitHub Pages（备用镜像） |
 
 ---
 
@@ -130,7 +136,7 @@ apps/
 │  ├─ public/
 │  │  ├─ draco/                           本地 Draco WASM/JS 解码器（零外网 CDN）
 │  │  ├─ frames/library/                  3 张静态降级帧（001 / 040 / 072，无 WebGL 时启用）
-│  │  └─ models/endless-library.glb       Draco 压缩 3D 书库模型（含 31 张烘焙/法线贴图）
+│  │  └─ models/endless-library.glb       WebP + Draco 压缩 3D 书库模型（5.44 MB）
 │  ├─ scripts/                            Markdown 内容生成脚本
 │  ├─ src/
 │  │  ├─ app/                             路由、页面与基础布局
@@ -139,9 +145,11 @@ apps/
 │  │  │  ├─ diary/                        日记列表与文章阅读组件
 │  │  │  ├─ guestbook/                    留言板表单与列表
 │  │  │  └─ library/                      3D 无尽书库核心模块
-│  │  │     ├─ LibraryJourney.tsx         4 幕状态机、切幕交互与第 4 幕羊皮纸阅读器
-│  │  │     ├─ LibraryScene3D.ts          60fps Three.js 引擎、动态火焰/月光/浮尘与 5 卷召唤
+│  │  │     ├─ LibraryJourney.tsx         4 幕状态机、切幕交互、音效开关与第 4 幕羊皮纸阅读器
+│  │  │     ├─ LibraryScene3D.ts          60fps Three.js 引擎、提灯/火盆/彩窗氛围与 5 卷召唤
 │  │  │     ├─ AltarBook.ts               第 2 幕真 3D 祭坛古籍翻书与 BG3 风格书页绘制
+│  │  │     ├─ library-shelves.ts         书架随手抽书读日记与提灯扫书波浪感应
+│  │  │     ├─ library-audio.ts           纯代码 Web Audio 环境火声与交互音效合成
 │  │  │     ├─ hero-burn.ts               第 1 幕首页标题灰烬燃烧消退粒子特效
 │  │  │     ├─ library-engine.ts          5 卷专题自动归类引擎
 │  │  │     ├─ library-camera.json        3 幕相机、5 本典籍双姿态与光源坐标
@@ -153,17 +161,22 @@ apps/
 │  │     ├─ editorial.css                 原有编辑部排版基线
 │  │     └─ codex-pages.css               子页面暗黑书库 × 复古羊皮纸主题样式
 │  └─ tests/                              前端单元测试（57 项）
-└─ guestbook-api/                         Node.js + PostgreSQL 留言板 API
+├─ guestbook-api/                         Node.js + PostgreSQL 留言板 API
+└─ wrangler.jsonc                         Cloudflare Workers 静态资源部署配置
 ```
 
 ---
 
-## GitHub Pages 部署
+## 部署说明
 
-仓库内置 `.github/workflows/deploy.yml`。推送或合并到 `main` 后，GitHub Actions 会自动安装前端依赖、生成 Markdown 内容、运行 Vite 生产构建，并发布 `apps/web/dist/`。
+### 1. Cloudflare Workers Static Assets（当前主站）
+- 访问地址：[`https://blog.yeliwei01994.workers.dev/`](https://blog.yeliwei01994.workers.dev/)
+- 仓库根目录已配置 `wrangler.jsonc`（指向 `./apps/web/dist`，开启 `single-page-application` 路由回退，支持刷新任意子页面不 404）。
+- 在 Cloudflare Workers & Pages 中关联本 GitHub 仓库后，每次推送到 `main` 自动构建发布：
+  - **Build command**：`npm --prefix apps/web ci && npm --prefix apps/web run build`
+  - **Deploy command**：`npx wrangler deploy`
+  - **环境变量**：`BASE_PATH=/`、`NODE_VERSION=22`
 
-首次部署前，在 GitHub 仓库中确认：
-1. 打开 `Settings → Pages`
-2. 将 `Source` 设置为 `GitHub Actions`
-
-生产路径默认为 `/blog/`。如仓库名发生变化，可在构建时设置 `BASE_PATH`；站点根路径配置位于 `apps/web/vite.config.ts`。
+### 2. GitHub Pages（备用镜像）
+- 访问地址：[`https://yeliwei01994.github.io/blog/`](https://yeliwei01994.github.io/blog/)
+- 仓库内置 `.github/workflows/deploy.yml`。推送或合并到 `main` 后，GitHub Actions 会自动安装前端依赖、生成 Markdown 内容、运行 Vite 生产构建，并发布 `apps/web/dist/`（默认 `BASE_PATH=/blog/`，站点根路径配置位于 `apps/web/vite.config.ts`）。
